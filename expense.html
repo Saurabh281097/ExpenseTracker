@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Spring Boot Data Display</title>
+    <!-- Use the Inter font from Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Include Tailwind CSS via CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+        .container {
+            max-width: 800px;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 flex items-center justify-center min-h-screen p-4">
+
+    <!-- Main Container -->
+    <div class="container mx-auto bg-white p-8 rounded-xl shadow-lg">
+        <h1 class="text-3xl font-bold text-gray-800 mb-6 text-center">Expense Tracker</h1>
+
+        <!-- Form for adding a new expense -->
+        <div class="mb-8 p-6 bg-gray-50 rounded-lg shadow-inner">
+            <h2 class="text-xl font-semibold text-gray-700 mb-4">Add a New Expense</h2>
+            <form id="addExpenseForm" class="space-y-4">
+                <div>
+                    <label for="expenseDate" class="block text-sm font-medium text-gray-700">Date</label>
+                    <input type="text" id="expenseDate" name="expenseDate" required
+                           class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                </div>
+                <div>
+                    <label for="expenseDescription" class="block text-sm font-medium text-gray-700">Description</label>
+                    <input type="text" id="expenseDescription" name="expenseDescription" required
+                           class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                </div>
+                <div>
+                    <label for="expenseAmount" class="block text-sm font-medium text-gray-700">Amount</label>
+                    <input type="number" id="expenseAmount" name="expenseAmount" required step="0.01"
+                           class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                </div>
+                <button type="submit" class="w-full bg-green-600 text-white font-medium py-2 px-4 rounded-full hover:bg-green-700 transition-colors shadow-md">
+                    Add Expense
+                </button>
+            </form>
+            <div id="statusMessage" class="mt-4 hidden p-3 rounded-md text-sm"></div>
+        </div>
+
+        <div class="flex justify-between items-center mb-6">
+            <h2 class="text-xl font-semibold text-gray-700">Recent Expenses</h2>
+            <button id="refreshButton" class="bg-blue-600 text-white font-medium py-2 px-4 rounded-full hover:bg-blue-700 transition-colors shadow-md">
+                Refresh Data
+            </button>
+        </div>
+        <p class="text-gray-500 mb-6">Fetching data from your Spring Boot API at `http://localhost:8080/api/expenses`.</p>
+
+        <!-- Loading, Error, and No Data Messages -->
+        <div id="loadingMessage" class="flex flex-col items-center justify-center py-12 hidden">
+            <div class="animate-spin rounded-full h-12 w-12 border-4 border-blue-500 border-t-transparent"></div>
+            <p class="mt-4 text-gray-600">Loading data...</p>
+        </div>
+
+        <div id="errorMessage" class="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded-xl relative hidden">
+            <strong class="font-bold">Error!</strong>
+            <span class="block sm:inline" id="errorText">Something went wrong. Please check if your Spring Boot application is running.</span>
+        </div>
+
+        <div id="noDataMessage" class="bg-yellow-100 border border-yellow-400 text-yellow-700 px-4 py-3 rounded-xl hidden">
+            <strong class="font-bold">No Data Found.</strong>
+            <span class="block sm:inline">The API returned no data.</span>
+        </div>
+
+        <!-- Data Display Area -->
+        <div id="dataContainer" class="grid gap-4 mt-6">
+            <!-- Data will be dynamically inserted here -->
+        </div>
+    </div>
+
+    <!-- JavaScript for Fetching and Displaying Data -->
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const dataContainer = document.getElementById('dataContainer');
+            const refreshButton = document.getElementById('refreshButton');
+            const addExpenseForm = document.getElementById('addExpenseForm');
+            const statusMessage = document.getElementById('statusMessage');
+            const loadingMessage = document.getElementById('loadingMessage');
+            const errorMessage = document.getElementById('errorMessage');
+            const noDataMessage = document.getElementById('noDataMessage');
+            const errorText = document.getElementById('errorText');
+
+            const API_URL = 'http://localhost:8080/api/expenses';
+
+            // Function to display messages
+            function showMessage(type) {
+                loadingMessage.classList.add('hidden');
+                errorMessage.classList.add('hidden');
+                noDataMessage.classList.add('hidden');
+                dataContainer.innerHTML = ''; // Clear existing data
+
+                if (type === 'loading') {
+                    loadingMessage.classList.remove('hidden');
+                } else if (type === 'error') {
+                    errorMessage.classList.remove('hidden');
+                } else if (type === 'no-data') {
+                    noDataMessage.classList.remove('hidden');
+                }
+            }
+
+            // Function to render the fetched data
+            function renderData(data) {
+                dataContainer.innerHTML = '';
+                if (!data || data.length === 0) {
+                    showMessage('no-data');
+                    return;
+                }
+
+                data.forEach(item => {
+                    const card = document.createElement('div');
+                    card.className = 'bg-gray-50 p-6 rounded-lg shadow-sm hover:shadow-md transition-shadow duration-300';
+                    let content = '';
+
+                    // Iterate over each key-value pair of the object to display it
+                    for (const key in item) {
+                        if (Object.hasOwnProperty.call(item, key)) {
+                            const value = item[key];
+                            // Capitalize the first letter of the key for display
+                            const displayKey = key.charAt(0).toUpperCase() + key.slice(1);
+                            content += `<div class="mb-2"><span class="font-semibold text-gray-700">${displayKey}:</span> <span class="text-gray-600">${value}</span></div>`;
+                        }
+                    }
+                    card.innerHTML = content;
+                    dataContainer.appendChild(card);
+                });
+            }
+
+            // Main function to fetch data from the API
+            async function fetchData() {
+                showMessage('loading');
+                try {
+                    const response = await fetch(API_URL);
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+                    const data = await response.json();
+                    renderData(data);
+                } catch (error) {
+                    console.error('Fetch error:', error);
+                    errorText.textContent = `Could not connect to the API. Error: ${error.message}`;
+                    showMessage('error');
+                }
+            }
+
+            // Function to handle form submission
+            async function addExpense(event) {
+                event.preventDefault(); // Prevent the default form submission
+
+                // Collect data from the form
+                const formData = new FormData(addExpenseForm);
+                const expenseData = {
+                    date: formData.get('expenseDate'), // Corrected key name to 'date'
+                    expenseDescription: formData.get('expenseDescription'),
+                    expenseAmount: parseFloat(formData.get('expenseAmount'))
+                };
+
+                // Show loading message
+                statusMessage.classList.remove('hidden', 'bg-red-100', 'bg-green-100');
+                statusMessage.classList.add('bg-gray-100', 'text-gray-700');
+                statusMessage.innerHTML = 'Submitting data...';
+
+                try {
+                    const response = await fetch(API_URL, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify(expenseData),
+                    });
+
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+
+                    statusMessage.classList.remove('bg-gray-100', 'text-gray-700');
+                    statusMessage.classList.add('bg-green-100', 'text-green-700');
+                    statusMessage.innerHTML = 'Expense added successfully!';
+                    addExpenseForm.reset(); // Clear form fields
+                    fetchData(); // Refresh the displayed data
+                } catch (error) {
+                    statusMessage.classList.remove('bg-gray-100', 'text-gray-700');
+                    statusMessage.classList.add('bg-red-100', 'text-red-700');
+                    statusMessage.innerHTML = `Failed to add expense. Error: ${error.message}`;
+                    console.error('Submission error:', error);
+                }
+            }
+
+            // Add event listeners
+            refreshButton.addEventListener('click', fetchData);
+            addExpenseForm.addEventListener('submit', addExpense);
+
+            // Fetch data on initial page load
+            fetchData();
+        });
+    </script>
+
+</body>
+</html>
